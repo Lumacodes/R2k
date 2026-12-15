@@ -189,8 +189,30 @@ export const api = {
       body: JSON.stringify({ decision }),
     }),
 
+  getTrip: (tripId: string) => requestJson<SharedTripWorkspace>(`/trips/${tripId}`),
+
+  publishTravelRequest: (payload: {
+    originArea: string;
+    originLatitude: number;
+    originLongitude: number;
+    durationMinutes: number;
+    budgetInr: number;
+    interests: string[];
+    pace: string;
+    transport: string[];
+  }) =>
+    requestJson<{ published: boolean }>('/travel-matches/publish', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  unpublishTravelRequest: () =>
+    requestJson<{ published: boolean }>('/travel-matches/publish', { method: 'DELETE' }),
+
   searchMatches: (payload: {
     originArea: string;
+    originLatitude?: number;
+    originLongitude?: number;
     budgetInr: number;
     interests: string[];
     pace: string;

@@ -86,98 +86,8 @@ const blockedPairs = new Set<string>();
 const matchInteractions = new Map<string, MatchInteraction>();
 
 // Seeded compatible travel requests (approximate areas only, no private details)
-const travelRequests: PublicTravelRequest[] = [
-  {
-    id: 'req-rajabazar-1',
-    userId: 'user-cu-physics',
-    displayName: 'Arjun (CU Campus)',
-    originArea: 'College Street · 1.1 km from Rajabazar',
-    originLatitude: 22.5762,
-    originLongitude: 88.3627,
-    dateLabel: 'Today · Flexible',
-    durationMinutes: 240,
-    budgetMinInr: 400,
-    budgetMaxInr: 900,
-    interests: ['heritage', 'food', 'hidden_gem'],
-    transport: ['walking', 'tram', 'metro', 'public_transport'],
-    pace: 'balanced',
-    crowdPreference: 'balanced',
-    visibility: 'public_area_only',
-    status: 'open',
-  },
-  {
-    id: 'req-rajabazar-2',
-    userId: 'user-apc-chai',
-    displayName: 'Riya (Heritage & Chai)',
-    originArea: 'Sealdah / APC Road',
-    originLatitude: 22.5675,
-    originLongitude: 88.3712,
-    dateLabel: 'Today · Evening',
-    durationMinutes: 180,
-    budgetMinInr: 350,
-    budgetMaxInr: 800,
-    interests: ['food', 'cultural', 'hidden_gem'],
-    transport: ['walking', 'public_transport', 'auto'],
-    pace: 'relaxed',
-    crowdPreference: 'less_crowded',
-    visibility: 'public_area_only',
-    status: 'open',
-  },
-  {
-    id: 'req-sodepur-1',
-    userId: 'user-explorer',
-    displayName: 'Ananya (Explorer)',
-    originArea: 'Sodepur',
-    originLatitude: 22.6986,
-    originLongitude: 88.3895,
-    dateLabel: 'This Saturday · Morning',
-    durationMinutes: 360,
-    budgetMinInr: 1200,
-    budgetMaxInr: 1600,
-    interests: ['hidden_gem', 'heritage', 'food'],
-    transport: ['public_transport', 'local_train', 'walking'],
-    pace: 'relaxed',
-    crowdPreference: 'less_crowded',
-    visibility: 'public_area_only',
-    status: 'open',
-  },
-  {
-    id: 'req-north-2',
-    userId: 'user-foodie',
-    displayName: 'Rohan (Food & Heritage)',
-    originArea: 'Dakshineswar / North Kolkata',
-    originLatitude: 22.655,
-    originLongitude: 88.3575,
-    dateLabel: 'Sunday · 9:00 AM',
-    durationMinutes: 300,
-    budgetMinInr: 700,
-    budgetMaxInr: 1000,
-    interests: ['food', 'heritage', 'cultural'],
-    transport: ['metro', 'public_transport', 'walking'],
-    pace: 'relaxed',
-    crowdPreference: 'less_crowded',
-    visibility: 'public_area_only',
-    status: 'open',
-  },
-  {
-    id: 'req-central-3',
-    userId: 'user-demo-central',
-    displayName: 'Meera (Architecture)',
-    originArea: 'Park Street / Central Kolkata',
-    originLatitude: 22.553,
-    originLongitude: 88.3517,
-    dateLabel: 'Saturday · Afternoon',
-    durationMinutes: 240,
-    budgetMinInr: 1500,
-    budgetMaxInr: 2200,
-    interests: ['heritage', 'hidden_gem', 'nature'],
-    transport: ['walking', 'metro', 'taxi'],
-    pace: 'balanced',
-    crowdPreference: 'balanced',
-    visibility: 'public_area_only',
-    status: 'open',
-  },
-];
+// Live travel requests published by real signed-in users (starts empty — no demo profiles)
+const travelRequests: PublicTravelRequest[] = [];
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -383,23 +293,7 @@ export function registerPairTravelRoutes(
       me.lastSeenAt = now;
     }
 
-    if (req.body?.simulateCompanions) {
-      for (const p of trip.participants) {
-        if (p.userId === req.user.id || p.status !== 'accepted') continue;
-        const curLat = p.latitude ?? trip.originLatitude + 0.009;
-        const curLng = p.longitude ?? trip.originLongitude - 0.008;
-        const dLat = trip.originLatitude - curLat;
-        const dLng = trip.originLongitude - curLng;
-        const dist = haversineKm(curLat, curLng, trip.originLatitude, trip.originLongitude);
-        if (dist > 0.05) {
-          p.latitude = curLat + dLat * 0.24;
-          p.longitude = curLng + dLng * 0.24;
-        }
-        const newDist = haversineKm(p.latitude ?? curLat, p.longitude ?? curLng, trip.originLatitude, trip.originLongitude);
-        p.etaMinutes = newDist < 0.06 ? 0 : Math.max(1, Math.round(newDist * 4));
-        p.lastSeenAt = now;
-      }
-    }
+
 
     trip.updatedAt = now;
     res.json(trip);
@@ -469,6 +363,42 @@ export function registerPairTravelRoutes(
     res.json(proposal);
   });
 
+  // Publish or withdraw the current user's real travel request so nearby users can find them
+  app.post('/api/travel-matches/publish', requireUser, (req, res) => {
+    const originArea = String(req.body?.originArea || 'Kolkata');
+    const originLatitude = Number(req.body?.originLatitude || 22.5806);
+    const originLongitude = Number(req.body?.originLongitude || 88.3741);
+    const budgetInr = Math.max(100, Number(req.body?.budgetInr || 500));
+    const existingIdx = travelRequests.findIndex((r) => r.userId === req.user.id);
+    const entry: PublicTravelRequest = {
+      id: existingIdx >= 0 ? travelRequests[existingIdx].id : `req-${req.user.id}-${Date.now()}`,
+      userId: req.user.id,
+      displayName: req.user.name,
+      originArea,
+      originLatitude,
+      originLongitude,
+      dateLabel: 'Live Now',
+      durationMinutes: Math.max(60, Number(req.body?.durationMinutes || 240)),
+      budgetMinInr: Math.max(100, Math.round(budgetInr * 0.75)),
+      budgetMaxInr: Math.round(budgetInr * 1.3),
+      interests: Array.isArray(req.body?.interests) ? req.body.interests : ['heritage', 'food'],
+      transport: Array.isArray(req.body?.transport) ? req.body.transport : ['walking', 'public_transport'],
+      pace: req.body?.pace || 'balanced',
+      crowdPreference: req.body?.crowdPreference || 'balanced',
+      visibility: 'public_area_only',
+      status: 'open',
+    };
+    if (existingIdx >= 0) travelRequests[existingIdx] = entry;
+    else travelRequests.unshift(entry);
+    res.json({ published: true, request: entry });
+  });
+
+  app.delete('/api/travel-matches/publish', requireUser, (req, res) => {
+    const idx = travelRequests.findIndex((r) => r.userId === req.user.id);
+    if (idx >= 0) travelRequests.splice(idx, 1);
+    res.json({ published: false });
+  });
+
   // Mode B: Compatibility Engine Search (approximate areas only, explainable reasons)
   app.post('/api/travel-matches/search', requireUser, (req, res) => {
     const originArea = String(req.body?.originArea || '').toLowerCase();
@@ -482,6 +412,7 @@ export function registerPairTravelRoutes(
     const results = travelRequests
       .filter((r) => r.userId !== req.user.id && r.visibility === 'public_area_only' && r.status === 'open')
       .filter((r) => !blockedPairs.has(`${req.user.id}:${r.userId}`))
+      .filter((r) => haversineKm(originLat, originLng, r.originLatitude, r.originLongitude) <= 12)
       .map((r) => {
         const reasons: string[] = [];
         let score = 0;

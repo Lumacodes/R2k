@@ -26,6 +26,8 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
   const [joinCode, setJoinCode] = useState('');
   const [matches, setMatches] = useState<PairTravelRequest[]>([]);
   const [searching, setSearching] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [isPublished, setIsPublished] = useState(false);
   const [workspace, setWorkspace] = useState<SharedTripWorkspace | null>(null);
   const [proposalType, setProposalType] = useState<TripProposal['type']>('add_stop');
   const [proposalText, setProposalText] = useState('');
@@ -35,7 +37,7 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
     if (!workspace || !liveTracking) return;
     const timer = setInterval(async () => {
       try {
-        const updated = await api.updateTripLocation(workspace.id, { simulateCompanions: true });
+        const updated = await api.getTrip(workspace.id);
         setWorkspace(updated);
       } catch {
         // ignore transient poll errors
@@ -111,16 +113,44 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
     try {
       const res = await api.searchMatches({
         originArea: itinerary.input.origin.area || itinerary.input.origin.label,
+        originLatitude: itinerary.input.origin.latitude,
+        originLongitude: itinerary.input.origin.longitude,
         budgetInr: itinerary.budget.perPersonInr,
         interests: itinerary.input.interests,
         pace: itinerary.input.pace,
         transport: itinerary.input.transport,
       });
       setMatches(res.data);
+      setHasSearched(true);
     } catch (err: any) {
       toast.error(err.message || 'Could not search travel matches');
     } finally {
       setSearching(false);
+    }
+  };
+
+  const handleTogglePublish = async () => {
+    try {
+      if (isPublished) {
+        await api.unpublishTravelRequest();
+        setIsPublished(false);
+        toast.success('Your travel request is now hidden.');
+      } else {
+        await api.publishTravelRequest({
+          originArea: itinerary.input.origin.area || itinerary.input.origin.label,
+          originLatitude: itinerary.input.origin.latitude,
+          originLongitude: itinerary.input.origin.longitude,
+          durationMinutes: itinerary.input.durationMinutes,
+          budgetInr: itinerary.budget.perPersonInr,
+          interests: itinerary.input.interests,
+          pace: itinerary.input.pace,
+          transport: itinerary.input.transport,
+        });
+        setIsPublished(true);
+        toast.success('You are now visible to real travellers in this area.');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Could not update visibility');
     }
   };
 
@@ -455,18 +485,45 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
         </div>
       )}
 
-      {/* Mode B: Find a travel partner */}
+      {/* Mode B: Find a real travel partner */}
       {mode === 'find' && (
         <div className="space-y-3">
-          <button
-            type="button"
-            onClick={handleSearchMatches}
-            disabled={searching}
-            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)]"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span>{searching ? 'Searching...' : 'Find Compatible Travellers'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSearchMatches}
+              disabled={searching}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)]"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>{searching ? 'Searching...' : 'Find Compatible Travellers'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTogglePublish}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                isPublished
+                  ? 'bg-[var(--status-success)] text-white'
+                  : 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+              }`}
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>{isPublished ? 'Visible in Area (Click to Hide)' : 'Publish My Trip Request'}</span>
+            </button>
+          </div>
+
+          {hasSearched && matches.length === 0 && (
+            <div className="rounded-lg border border-dashed border-[var(--border-strong)] bg-[var(--bg-canvas)] p-4 text-xs text-[var(--text-secondary)]">
+              <p className="font-medium text-[var(--text-primary)]">
+                No real travellers in {itinerary.input.origin.area || itinerary.input.origin.label} right now.
+              </p>
+              <p className="mt-1 text-[var(--text-muted)]">
+                Click <strong>Publish My Trip Request</strong> so others nearby can find you, or switch to{' '}
+                <strong>Invite / Join Code</strong> to link directly with a friend.
+              </p>
+            </div>
+          )}
 
           {matches.length > 0 && (
             <div className="space-y-2.5">
