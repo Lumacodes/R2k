@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>R2K · Rome to Kolkata</title><g transform="translate(-12.42 -12.42) scale(1.097)">
+  <title id="title-final">R2K · Rome to Kolkata</title>
+  <!-- Refined Tram Ticket Stamp: outer 224x160 (x=16..240, y=48..208), r=12 side notches, optically centred R2K -->
+  <path fill="#C84B31" fill-rule="evenodd" d="
+    M 32 48 H 224 A 16 16 0 0 1 240 64 V 116 A 12 12 0 0 0 240 140 V 192 A 16 16 0 0 1 224 208 H 32 A 16 16 0 0 1 16 192 V 140 A 12 12 0 0 0 16 116 V 64 A 16 16 0 0 1 32 48 Z
+    M 48 88 H 72 A 20 20 0 0 1 72 128 H 70 L 92 168 H 75 L 57 130 V 168 H 48 Z
+    M 57 98 V 118 H 70 A 10 10 0 0 0 70 98 Z
+    M 104 108 A 22 20 0 0 1 148 108 C 148 122 135 131 120 148 H 148 V 168 H 104 V 156 C 121 136 134 126 134 112 A 10 10 0 0 0 116 112 H 104 Z
+    M 162 88 H 177 V 122 L 197 88 H 212 L 189 126 L 213 168 H 197 L 177 132 V 168 H 162 Z
+  "/>
+</g></svg>

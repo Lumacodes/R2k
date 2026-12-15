@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "R2K · Rome to Kolkata",
+  "short_name": "R2K",
+  "description": "Budget-first Kolkata travel planner, place hunter, and live companion.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#C84B31",
+  "background_color": "#FAF7F2",
+  "categories": ["travel", "navigation"],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -84,7 +84,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'Editorial verification',
     lastVerified: '2026-12-14',
     verified: true,
-    image: '/places/chitpur-road.jpg',
+    image: '/places/daakghar-old-gpo-area.jpg',
     signatureItems: ['Evening telebhaja & cha', 'APC Road heritage tram stretch'],
   },
   {
@@ -305,7 +305,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'Editorial verification',
     lastVerified: '2026-11-15',
     verified: true,
-    image: '/places/bishnupur-terracotta.jpg',
+    image: '/places/maddox-square-puja.jpg',
     signatureItems: ['Temple bhog prasad', 'Local sandesh'],
   },
   {
@@ -640,7 +640,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'Editorial & WBTC route verification',
     lastVerified: '2026-12-07',
     verified: true,
-    image: '/places/rabindra-sarobar.jpg',
+    image: '/places/vidyasagar-setu.jpg',
     signatureItems: ['Bhar masala chai (₹15)', 'Egg roll (₹50)'],
   },
   {
@@ -914,7 +914,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'Editorial verification',
     lastVerified: '2026-12-07',
     verified: true,
-    image: '/places/park-street.jpg',
+    image: '/places/park-circus-maidan.jpg',
     signatureItems: ['Kesar Bhar Chai (₹30)', 'Hing Kachori (₹50)'],
   },
   {
@@ -937,7 +937,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'Editorial verification',
     lastVerified: '2026-12-07',
     verified: true,
-    image: '/places/lebu-cha-kochuri.jpg',
+    image: '/places/lake-market.jpg',
     signatureItems: ['Kulhad Chai & Jalebi (₹75)'],
   },
   {
@@ -960,7 +960,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'r/kolkata community',
     lastVerified: '2026-12-07',
     verified: true,
-    image: '/places/mp-birla-mandir.jpg',
+    image: '/places/mother-house.jpg',
     signatureItems: ['Dolly’s Iced Peach Tea (₹70)'],
   },
   {
@@ -1028,7 +1028,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'r/kolkata community',
     lastVerified: '2026-12-07',
     verified: true,
-    image: '/places/mangal-pandey-park.jpg',
+    image: '/places/alipore-zoo.jpg',
   },
   {
     id: 'gk-behala-joka-museum',
@@ -1095,7 +1095,7 @@ export const CURATED_PLACES: Place[] = [
     source: 'Editorial verification',
     lastVerified: '2026-12-07',
     verified: true,
-    image: '/places/chinatown-tiretta-bazar.jpg',
+    image: '/places/acropolis-mall.jpg',
     signatureItems: ['Hakka Noodles & Chilli Oil', 'Fish Ball Soup'],
   },
   {
