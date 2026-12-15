@@ -27,6 +27,31 @@ export function register(email: string, password: string, name: string) {
   return authenticate(email, password);
 }
 
+
+export function createGuestSession(preferredId?: string, preferredName?: string) {
+  const cleanId =
+    preferredId && /^guest-[a-zA-Z0-9_-]{4,24}$/.test(preferredId)
+      ? preferredId
+      : `guest-${randomUUID().slice(0, 8)}`;
+  let user = users.find((candidate) => candidate.id === cleanId);
+  if (!user) {
+    const tag = cleanId.slice(-4).toUpperCase();
+    user = {
+      id: cleanId,
+      email: `${cleanId}@guest.r2k.local`,
+      name: (preferredName && preferredName.trim().slice(0, 32)) || `Traveller #${tag}`,
+      role: 'traveler',
+      password: randomUUID(),
+      createdAt: new Date().toISOString(),
+    };
+    users.push(user);
+    rewards.set(user.id, { userId: user.id, points: 0, earnHistory: [] });
+  }
+  const token = randomUUID();
+  sessions.set(token, user.id);
+  return { token, user: publicUser(user), guest: true };
+}
+
 export function userFromToken(token: string | undefined) {
   if (!token) return null;
   const userId = sessions.get(token);

@@ -135,6 +135,21 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {});
 
+    const ensureGuest = () => {
+      const savedGuestId = localStorage.getItem('r2k_guest_id') || undefined;
+      const savedGuestName = localStorage.getItem('r2k_guest_name') || undefined;
+      api
+        .guestSession(savedGuestId, savedGuestName)
+        .then((session) => {
+          setStoredToken(session.token);
+          localStorage.setItem('r2k_guest_id', session.user.id);
+          localStorage.setItem('r2k_guest_name', session.user.name);
+          setUser(session.user);
+          return api.getRewardsMe().then(setRewards).catch(() => undefined);
+        })
+        .catch(() => undefined);
+    };
+
     if (getStoredToken()) {
       api
         .me()
@@ -145,7 +160,10 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         .then((rew) => setRewards(rew))
         .catch(() => {
           setStoredToken(null);
+          ensureGuest();
         });
+    } else {
+      ensureGuest();
     }
   }, []);
 

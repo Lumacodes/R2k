@@ -67,6 +67,12 @@ export interface ApiPlaceRecord {
 export const api = {
   health: () => requestJson<{ ok: boolean; service: string }>('/health'),
 
+  guestSession: (guestId?: string, name?: string) =>
+    requestJson<UserSession>('/auth/guest', {
+      method: 'POST',
+      body: JSON.stringify({ guestId, name }),
+    }),
+
   demoLogin: (email: string, password: string) =>
     requestJson<UserSession>('/auth/demo-login', {
       method: 'POST',

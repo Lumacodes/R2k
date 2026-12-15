@@ -1,7 +1,7 @@
 import express, { NextFunction, Request, Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { authenticate, register, revokeToken, userFromToken } from './backend/auth';
+import { authenticate, createGuestSession, register, revokeToken, userFromToken } from './backend/auth';
 import { registerCommerceAndCultureRoutes } from './backend/commerceAndCulture';
 import { registerPairTravelRoutes } from './backend/pairTravel';
 import { getDashboardSummary, getSafetySnapshot, guides, itineraries, places, products, rewards, safetyReports, users, priceItems } from './backend/store';
@@ -127,6 +127,11 @@ async function startServer() {
   });
 
   // Auth endpoints
+  app.post('/api/auth/guest', (req, res) => {
+    const session = createGuestSession(req.body?.guestId, req.body?.name);
+    res.json(session);
+  });
+
   app.post('/api/auth/demo-login', (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
