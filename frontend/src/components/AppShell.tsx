@@ -77,7 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               title="Change starting area"
             >
               <MapPin className="h-3.5 w-3.5 shrink-0" />
-              <span className="max-w-[105px] truncate sm:max-w-[140px]">
+              <span className="max-w-[88px] truncate sm:max-w-[140px]">
                 {origin.area || origin.label}
               </span>
             </button>
