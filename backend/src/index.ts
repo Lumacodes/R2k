@@ -1,0 +1,1 @@
+import "./wego-server";

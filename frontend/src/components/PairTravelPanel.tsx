@@ -1,0 +1,490 @@
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  LogIn,
+  Search,
+  ShieldAlert,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useAppState } from '@/context/AppStateContext';
+import { api } from '@/services/api';
+import { GeneratedItinerary, PairTravelRequest, SharedTripWorkspace, TripProposal } from '@/types/domain';
+
+interface PairTravelPanelProps {
+  itinerary: GeneratedItinerary;
+}
+
+export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
+  const { user, demoSignIn } = useAppState();
+  const [mode, setMode] = useState<'invite' | 'find'>('find');
+  const [joinCode, setJoinCode] = useState('');
+  const [matches, setMatches] = useState<PairTravelRequest[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [workspace, setWorkspace] = useState<SharedTripWorkspace | null>(null);
+  const [proposalType, setProposalType] = useState<TripProposal['type']>('add_stop');
+  const [proposalText, setProposalText] = useState('');
+
+  if (!user) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
+        <div className="space-y-1">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Users className="h-4 w-4" />
+            <span>Pair Travel &amp; Shared Workspace</span>
+          </h3>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Sign in to invite a companion, search compatible travel partners, or open a shared trip workspace.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={demoSignIn}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:opacity-90"
+        >
+          <LogIn className="h-3.5 w-3.5" />
+          <span>Sign in (Demo)</span>
+        </button>
+      </div>
+    );
+  }
+
+  const handleCreateInviteWorkspace = async () => {
+    try {
+      const trip = await api.createTrip({
+        title: itinerary.title,
+        originArea: itinerary.input.origin.area || itinerary.input.origin.label,
+        originLatitude: itinerary.input.origin.latitude,
+        originLongitude: itinerary.input.origin.longitude,
+        durationMinutes: itinerary.input.durationMinutes,
+        sharedBudgetInr: itinerary.budget.budgetLimitInr,
+        budgetModel: 'hybrid',
+        stopIds: itinerary.stops.map((s) => s.place.id),
+        interests: itinerary.input.interests,
+        transport: itinerary.input.transport,
+        pace: itinerary.input.pace,
+      });
+      const inv = await api.createInvite(trip.id);
+      setWorkspace({ ...trip, inviteCode: inv.inviteCode });
+      toast.success(`Invite code generated: ${inv.inviteCode}`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not create invitation');
+    }
+  };
+
+  const handleJoinByCode = async () => {
+    if (!joinCode.trim()) return;
+    try {
+      const joined = await api.joinTripByCode(
+        joinCode.trim().toUpperCase(),
+        joinCode.trim().toUpperCase(),
+        itinerary.budget.perPersonInr
+      );
+      setWorkspace(joined);
+      toast.success('Joined shared trip workspace.');
+    } catch (err: any) {
+      toast.error(err.message || 'Invalid invitation code');
+    }
+  };
+
+  const handleSearchMatches = async () => {
+    setSearching(true);
+    try {
+      const res = await api.searchMatches({
+        originArea: itinerary.input.origin.area || itinerary.input.origin.label,
+        budgetInr: itinerary.budget.perPersonInr,
+        interests: itinerary.input.interests,
+        pace: itinerary.input.pace,
+        transport: itinerary.input.transport,
+      });
+      setMatches(res.data);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not search travel matches');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleAcceptMatch = async (matchId: string) => {
+    try {
+      const res = await api.acceptMatch(matchId, itinerary.budget.perPersonInr, itinerary.input.interests);
+      setWorkspace(res.trip);
+      setMatches((prev) => prev.map((m) => (m.id === matchId ? { ...m, status: 'accepted' } : m)));
+      toast.success('Mutual match confirmed. Shared trip workspace created.');
+    } catch (err: any) {
+      toast.error(err.message || 'Could not accept match');
+    }
+  };
+
+  const handleDeclineOrBlock = async (matchId: string, action: 'decline' | 'block') => {
+    try {
+      if (action === 'block') {
+        await api.blockMatch(matchId);
+        setMatches((prev) => prev.filter((m) => m.id !== matchId));
+        toast.success('User blocked and hidden from future matches.');
+      } else {
+        await api.declineMatch(matchId);
+        setMatches((prev) => prev.filter((m) => m.id !== matchId));
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Action failed');
+    }
+  };
+
+  const handleAddProposal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!workspace || !proposalText.trim()) return;
+    try {
+      const prop = await api.proposeTripChange(workspace.id, {
+        type: proposalType,
+        summary: proposalText.trim(),
+      });
+      setWorkspace((prev) => (prev ? { ...prev, proposals: [prop, ...prev.proposals] } : prev));
+      setProposalText('');
+      toast.success('Change proposal recorded for mutual approval.');
+    } catch (err: any) {
+      toast.error(err.message || 'Could not submit proposal');
+    }
+  };
+
+  const handleProposalDecision = async (proposalId: string, decision: 'approved' | 'rejected') => {
+    if (!workspace) return;
+    try {
+      const updated = await api.respondToProposal(workspace.id, proposalId, decision);
+      setWorkspace((prev) =>
+        prev
+          ? { ...prev, proposals: prev.proposals.map((p) => (p.id === proposalId ? updated : p)) }
+          : prev
+      );
+      toast.success(`Proposal ${decision}.`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not update proposal');
+    }
+  };
+
+  const handleApplyEconomicalCap = async () => {
+    if (!workspace) return;
+    const minBudget = Math.min(
+      ...workspace.participants.filter((p) => p.status === 'accepted').map((p) => p.individualBudgetInr)
+    );
+    try {
+      const updated = await api.recalculateTrip(workspace.id, minBudget);
+      setWorkspace(updated);
+      toast.success(`Aligned shared budget cap to ₹${minBudget} per person.`);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not recalculate budget');
+    }
+  };
+
+  const handleLeaveWorkspace = async () => {
+    if (!workspace) return;
+    try {
+      await api.leaveTrip(workspace.id);
+      setWorkspace(null);
+      toast.success('You left the shared trip. Your solo itinerary remains intact.');
+    } catch (err: any) {
+      toast.error(err.message || 'Could not leave trip');
+    }
+  };
+
+  return (
+    <section className="space-y-4 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Users className="h-4 w-4" />
+            <span>Pair Travel</span>
+          </h3>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Approximate area only during discovery. Mutual acceptance required before sharing a trip.
+          </p>
+        </div>
+
+        <div className="flex rounded-lg bg-[var(--bg-subtle)] p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setMode('find')}
+            className={`rounded-md px-3 py-1 font-medium ${
+              mode === 'find' ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
+            Find a Partner
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('invite')}
+            className={`rounded-md px-3 py-1 font-medium ${
+              mode === 'invite' ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
+            Invite Someone
+          </button>
+        </div>
+      </div>
+
+      {/* Active Shared Workspace */}
+      {workspace && (
+        <div className="space-y-4 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold">Shared Workspace: {workspace.title}</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Participants:{' '}
+                {workspace.participants
+                  .filter((p) => p.status === 'accepted')
+                  .map((p) => `${p.displayName} (₹${p.individualBudgetInr})`)
+                  .join(' · ')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLeaveWorkspace}
+              className="rounded-md border border-[var(--border-default)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+            >
+              Leave Trip
+            </button>
+          </div>
+
+          {workspace.inviteCode && (
+            <div className="flex items-center justify-between rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+              <span>
+                Invite code: <strong className="font-mono">{workspace.inviteCode}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(workspace.inviteCode || '');
+                  toast.success('Invite code copied');
+                }}
+                className="inline-flex items-center gap-1 text-[var(--text-secondary)] hover:underline"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy
+              </button>
+            </div>
+          )}
+
+          {workspace.budgetConflict?.hasConflict && (
+            <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-[var(--status-warning)]">
+              <p className="flex items-center gap-1.5 font-medium">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                {workspace.budgetConflict.message}
+              </p>
+              <ul className="space-y-0.5 pl-5 text-[11px]">
+                {workspace.budgetConflict.alternatives.map((alt) => (
+                  <li key={alt}>• {alt}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={handleApplyEconomicalCap}
+                className="rounded-md border border-amber-500/40 bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                Apply Economical Split
+              </button>
+            </div>
+          )}
+
+          {/* Structured Proposals (No chat room) */}
+          <form onSubmit={handleAddProposal} className="flex flex-wrap gap-2">
+            <select
+              aria-label="Proposal type"
+              value={proposalType}
+              onChange={(e) => setProposalType(e.target.value as TripProposal['type'])}
+              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-1.5 text-xs"
+            >
+              <option value="add_stop">Add stop</option>
+              <option value="remove_stop">Remove stop</option>
+              <option value="update_budget">Adjust budget</option>
+            </select>
+            <input
+              type="text"
+              value={proposalText}
+              onChange={(e) => setProposalText(e.target.value)}
+              placeholder="Propose a change for mutual approval..."
+              className="min-w-[180px] flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded-md bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)]"
+            >
+              Propose
+            </button>
+          </form>
+
+          {workspace.proposals.length > 0 && (
+            <ul className="space-y-1.5 text-xs">
+              {workspace.proposals.map((prop) => (
+                <li
+                  key={prop.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 py-2"
+                >
+                  <span>
+                    <strong>{prop.proposedByName}</strong> ({prop.type.replace(/_/g, ' ')}): {prop.summary}
+                  </span>
+                  {prop.status === 'pending' ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleProposalDecision(prop.id, 'approved')}
+                        className="rounded border border-[var(--border-default)] px-2 py-0.5 text-[11px] font-medium hover:bg-[var(--bg-subtle)]"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleProposalDecision(prop.id, 'rejected')}
+                        className="rounded border border-[var(--border-default)] px-2 py-0.5 text-[11px] text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] uppercase text-[var(--text-muted)]">{prop.status}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Safety note: Meet at public transit hubs or landmarks (e.g., Metro gates or station entrances) for first-time trips.
+          </p>
+        </div>
+      )}
+
+      {/* Mode A: Invite someone you know */}
+      {mode === 'invite' && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2 rounded-lg border border-[var(--border-default)] p-3.5">
+            <p className="text-xs font-semibold">Generate Trip Invite</p>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Create a shareable code for someone you already know. Personal details stay private until they join.
+            </p>
+            <button
+              type="button"
+              onClick={handleCreateInviteWorkspace}
+              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)]"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              <span>Create Invite Code</span>
+            </button>
+          </div>
+
+          <div className="space-y-2 rounded-lg border border-[var(--border-default)] p-3.5">
+            <p className="text-xs font-semibold">Join with Invite Code</p>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+                placeholder="e.g. A1B2C3D4"
+                className="flex-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs uppercase"
+              />
+              <button
+                type="button"
+                onClick={handleJoinByCode}
+                className="rounded-md border border-[var(--border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)]"
+              >
+                Join
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mode B: Find a travel partner */}
+      {mode === 'find' && (
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={handleSearchMatches}
+            disabled={searching}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)]"
+          >
+            <Search className="h-3.5 w-3.5" />
+            <span>{searching ? 'Searching...' : 'Find Compatible Travellers'}</span>
+          </button>
+
+          {matches.length > 0 && (
+            <div className="space-y-2.5">
+              {matches.map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold">{m.displayName}</p>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {m.originArea} · {m.dateLabel} · ₹{m.budgetMinInr}–₹{m.budgetMaxInr}
+                      </p>
+                    </div>
+                    <span className="rounded bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium">
+                      {m.compatibilityScore}% fit
+                    </span>
+                  </div>
+
+                  <ul className="mt-2 space-y-0.5 text-xs text-[var(--text-secondary)]">
+                    {m.compatibilityReasons.map((reason) => {
+                      const isMismatch = reason.toLowerCase().includes('difference');
+                      return (
+                        <li key={reason} className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              isMismatch
+                                ? 'bg-amber-500/15 text-[var(--status-warning)]'
+                                : 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {isMismatch ? 'Differs' : 'Match'}
+                          </span>
+                          <span>{reason}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                    Pairing shares your display name, approximate starting area, and trip preferences.
+                  </p>
+
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleAcceptMatch(m.id)}
+                      className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-primary)] px-3 py-1 text-xs font-medium text-[var(--accent-primary-fg)]"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Accept &amp; Pair</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeclineOrBlock(m.id, 'decline')}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-default)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Decline</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeclineOrBlock(m.id, 'block')}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-default)] px-2.5 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <span>Block</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

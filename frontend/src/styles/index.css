@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  /* Warm Kolkata Paper & Sandstone Neutral Ramp */
+  --bg-canvas: #faf7f2;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f2ece1;
+  --text-primary: #18201d;
+  --text-secondary: #4a524e;
+  --text-muted: #6e7671;
+  --border-default: rgba(24, 32, 29, 0.1);
+  --border-strong: rgba(24, 32, 29, 0.22);
+
+  /* Brand Accent: Kolkata Terracotta Vermilion */
+  --accent-primary: #c84b31;
+  --accent-primary-fg: #ffffff;
+  --accent-secondary: #b7791f;
+  --accent-muted: #f9eae6;
+
+  /* Cohesive Brand-Aligned Tokens (No AI-slop rainbow/violet) */
+  --crayon-coral: #c84b31;
+  --crayon-coral-bg: #f9eae6;
+  --crayon-amber: #b7791f;
+  --crayon-amber-bg: #fbf4e4;
+  --crayon-blue: #18201d;
+  --crayon-blue-bg: #f2ece1;
+  --crayon-green: #1e5631;
+  --crayon-green-bg: #eaf3ec;
+  --crayon-plum: #c84b31;
+  --crayon-plum-bg: #f9eae6;
+
+  --status-success: #1e5631;
+  --status-warning: #b7791f;
+  --status-danger: #b91c1c;
+}
+
+.dark {
+  --bg-canvas: #121413;
+  --bg-surface: #191c1a;
+  --bg-subtle: #222624;
+  --text-primary: #f5f2eb;
+  --text-secondary: #c4c8c5;
+  --text-muted: #8b928e;
+  --border-default: rgba(245, 242, 235, 0.1);
+  --border-strong: rgba(245, 242, 235, 0.22);
+
+  --accent-primary: #e3674d;
+  --accent-primary-fg: #121413;
+  --accent-secondary: #e5a93c;
+  --accent-muted: #321c18;
+
+  --crayon-coral: #e3674d;
+  --crayon-coral-bg: #321c18;
+  --crayon-amber: #e5a93c;
+  --crayon-amber-bg: #2f2513;
+  --crayon-blue: #f5f2eb;
+  --crayon-blue-bg: #222624;
+  --crayon-green: #6bc487;
+  --crayon-green-bg: #152a1c;
+  --crayon-plum: #e3674d;
+  --crayon-plum-bg: #321c18;
+
+  --status-success: #6bc487;
+  --status-warning: #e5a93c;
+  --status-danger: #f87171;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow-x: hidden;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  min-height: 100%;
+}
+
+.font-editorial {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-brand {
+  font-family: 'News Gothic', 'News Gothic MT', 'News Cycle', 'Franklin Gothic Medium', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.leaflet-container {
+  font-family: inherit;
+  z-index: 1;
+}
+
+.leaflet-control-attribution {
+  display: none !important;
+}
+
+/* Hide horizontal scrollbars cleanly on mobile pill strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle neutral surface elevation */
+.surface-card {
+  box-shadow: 0 1px 2px rgba(24, 32, 29, 0.04), 0 6px 16px -10px rgba(24, 32, 29, 0.07);
+}
+
+.dark .surface-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px -12px rgba(0, 0, 0, 0.45);
+}
