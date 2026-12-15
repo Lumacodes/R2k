@@ -281,6 +281,11 @@ export function DiscoverScreen() {
                     <img
                       src={place.image}
                       alt={place.name}
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src = '/places/victoria-memorial.jpg';
+                      }}
                       className="h-36 w-full object-cover"
                     />
                   ) : (

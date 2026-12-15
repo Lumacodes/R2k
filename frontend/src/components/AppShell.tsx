@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarCheck, Compass, Home, MapPin, Moon, Route, Sun, User } from 'lucide-react';
+import { AuthModal } from '@/components/AuthModal';
 import { R2KLogo } from '@/components/R2KLogo';
 import { useAppState } from '@/context/AppStateContext';
 import { NavTab } from '@/types/domain';
@@ -150,6 +151,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      <AuthModal />
     </div>
   );
 }

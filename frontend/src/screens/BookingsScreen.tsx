@@ -8,9 +8,11 @@ import { api } from '@/services/api';
 type BookingsTab = 'hotels' | 'packages' | 'reservations' | 'merchants';
 
 export function BookingsScreen() {
-  const { user, rewards, demoSignIn } = useAppState();
+  const { user, rewards, openAuthModal } = useAppState();
   const [tab, setTab] = useState<BookingsTab>('hotels');
   const [guests, setGuests] = useState<number>(2);
+  const [isPaying, setIsPaying] = useState<boolean>(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [useCoins, setUseCoins] = useState<boolean>(false);
   const [memberActive, setMemberActive] = useState<boolean>(false);
   const [coinBalance, setCoinBalance] = useState<number>(rewards?.points ?? 0);
@@ -81,30 +83,126 @@ export function BookingsScreen() {
       .catch(() => {});
   }, [user]);
 
-  const confirmPendingBooking = async () => {
+  const finalizeBookingRecord = async (maxCoins: number) => {
     if (!pendingBooking) return;
+    const res = await api.createBooking({
+      kind: pendingBooking.kind,
+      itemId: pendingBooking.itemId,
+      itemTitle: pendingBooking.itemTitle,
+      area: pendingBooking.area,
+      guests,
+      unitPriceInr: pendingBooking.unitPriceInr,
+      memberDiscountPercent: pendingBooking.memberDiscountPercent,
+      coinsToUse: useCoins ? maxCoins : 0,
+      cancellationPolicy: pendingBooking.cancellationPolicy,
+    });
+    toast.success(`Booking confirmed (₹${res.booking.finalTotalInr})`);
+    setPendingBooking(null);
+    setPaymentError(null);
+    loadUserBookings();
+    setTab('reservations');
+  };
+
+  const confirmPendingBooking = async (finalTotalInr: number) => {
+    if (!pendingBooking || isPaying) return;
+    setPaymentError(null);
     if (!user) {
-      await demoSignIn();
+      toast.message('Please sign in to complete your booking.');
+      openAuthModal('signin');
+      return;
     }
     const maxCoins = pendingBooking.coinEligible ? Math.min(200, coinBalance) : 0;
+
+    if (finalTotalInr < 1) {
+      try {
+        setIsPaying(true);
+        await finalizeBookingRecord(maxCoins);
+      } catch (err: any) {
+        const msg = err.message || 'Booking failed';
+        setPaymentError(msg);
+        toast.error(msg);
+      } finally {
+        setIsPaying(false);
+      }
+      return;
+    }
+
+    const RazorpayCtor = (window as any).Razorpay;
+    if (!RazorpayCtor) {
+      const msg = 'Razorpay Checkout script failed to load. Please refresh and try again.';
+      setPaymentError(msg);
+      toast.error(msg);
+      return;
+    }
+
     try {
-      const res = await api.createBooking({
-        kind: pendingBooking.kind,
-        itemId: pendingBooking.itemId,
-        itemTitle: pendingBooking.itemTitle,
-        area: pendingBooking.area,
-        guests,
-        unitPriceInr: pendingBooking.unitPriceInr,
-        memberDiscountPercent: pendingBooking.memberDiscountPercent,
-        coinsToUse: useCoins ? maxCoins : 0,
-        cancellationPolicy: pendingBooking.cancellationPolicy,
+      setIsPaying(true);
+      const order = await api.createRazorpayOrder({
+        amount: Math.round(finalTotalInr * 100),
+        currency: 'INR',
+        receipt: `r2k_${pendingBooking.itemId.slice(0, 16)}_${Date.now().toString().slice(-6)}`,
       });
-      toast.success(`Booking confirmed (₹${res.booking.finalTotalInr})`);
-      setPendingBooking(null);
-      loadUserBookings();
-      setTab('reservations');
+
+      const key = (import.meta as any).env?.VITE_RAZORPAY_KEY_ID || order.key_id;
+      if (!key) {
+        throw new Error('Razorpay Key ID is not configured.');
+      }
+
+      const rzp = new RazorpayCtor({
+        key,
+        amount: order.amount,
+        currency: order.currency,
+        name: 'R2K · Rome to Kolkata',
+        description: pendingBooking.itemTitle,
+        order_id: order.order_id,
+        prefill: user ? { name: user.name, email: user.email } : undefined,
+        theme: { color: '#C84B31' },
+        handler: async (response: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verification = await api.verifyRazorpayPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            });
+            if (!verification.verified) {
+              throw new Error('Payment signature verification failed.');
+            }
+            await finalizeBookingRecord(maxCoins);
+          } catch (err: any) {
+            const msg = err.message || 'Payment verification failed.';
+            setPaymentError(msg);
+            toast.error(msg);
+          } finally {
+            setIsPaying(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsPaying(false);
+            const msg = 'Payment cancelled. Your booking was not charged.';
+            setPaymentError(msg);
+            toast.message(msg);
+          },
+        },
+      });
+
+      rzp.on('payment.failed', (resp: any) => {
+        setIsPaying(false);
+        const msg = resp?.error?.description || 'Payment failed. Please try another method.';
+        setPaymentError(msg);
+        toast.error(msg);
+      });
+
+      rzp.open();
     } catch (err: any) {
-      toast.error(err.message || 'Booking failed');
+      setIsPaying(false);
+      const msg = err.message || 'Could not initiate payment.';
+      setPaymentError(msg);
+      toast.error(msg);
     }
   };
 
@@ -120,7 +218,9 @@ export function BookingsScreen() {
 
   const handleGenerateQr = async (merchantId: string) => {
     if (!user) {
-      await demoSignIn();
+      toast.message('Please sign in to generate a redemption QR.');
+      openAuthModal('signin');
+      return;
     }
     try {
       const qr = await api.createMerchantQrToken(merchantId);
@@ -263,14 +363,21 @@ export function BookingsScreen() {
               </div>
             </div>
 
+            {paymentError && (
+              <p className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+                {paymentError}
+              </p>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-[var(--text-muted)]">{pendingBooking.cancellationPolicy}</span>
               <button
                 type="button"
-                onClick={confirmPendingBooking}
-                className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 font-medium text-[var(--accent-primary-fg)] hover:opacity-90"
+                disabled={isPaying}
+                onClick={() => confirmPendingBooking(finalTotal)}
+                className="rounded-lg bg-[var(--accent-primary)] px-4 py-2 font-medium text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-60"
               >
-                Confirm &amp; Reserve (₹{finalTotal})
+                {isPaying ? 'Processing Payment…' : finalTotal >= 1 ? `Pay & Reserve (₹${finalTotal})` : `Confirm & Reserve (₹${finalTotal})`}
               </button>
             </div>
           </div>

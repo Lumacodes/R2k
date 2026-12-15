@@ -1169,12 +1169,16 @@ export const CURATED_PLACES: Place[] = [
 
 export function mergeWithApiPlaces(apiPlaces: ApiPlaceRecord[]): Place[] {
   const map = new Map<string, Place>();
+  const usedImages = new Set<string>();
   for (const place of CURATED_PLACES) {
     map.set(place.name.toLowerCase(), place);
+    if (place.image) usedImages.add(place.image);
   }
   for (const record of apiPlaces) {
     const key = record.name.toLowerCase();
     if (map.has(key)) continue;
+    if (record.image && usedImages.has(record.image)) continue;
+    if (record.image) usedImages.add(record.image);
     map.set(key, {
       id: record.id,
       name: record.name,

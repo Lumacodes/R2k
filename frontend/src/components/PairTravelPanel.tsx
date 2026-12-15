@@ -21,7 +21,7 @@ interface PairTravelPanelProps {
 }
 
 export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
-  const { user, demoSignIn } = useAppState();
+  const { user, openAuthModal } = useAppState();
   const [mode, setMode] = useState<'invite' | 'find'>('find');
   const [joinCode, setJoinCode] = useState('');
   const [matches, setMatches] = useState<PairTravelRequest[]>([]);
@@ -60,11 +60,11 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
         </div>
         <button
           type="button"
-          onClick={demoSignIn}
+          onClick={() => openAuthModal('signin')}
           className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-[var(--accent-primary-fg)] hover:opacity-90"
         >
           <LogIn className="h-3.5 w-3.5" />
-          <span>Sign in (Demo)</span>
+          <span>Sign in</span>
         </button>
       </div>
     );

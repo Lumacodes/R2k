@@ -73,12 +73,6 @@ export const api = {
       body: JSON.stringify({ guestId, name }),
     }),
 
-  demoLogin: (email: string, password: string) =>
-    requestJson<UserSession>('/auth/demo-login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    }),
-
   login: (email: string, password: string) =>
     requestJson<UserSession>('/auth/login', {
       method: 'POST',
@@ -310,6 +304,25 @@ export const api = {
         cancellationPolicy: string;
       }>;
     }>('/bookings'),
+
+  createRazorpayOrder: (payload: { amount: number; currency?: string; receipt?: string }) =>
+    requestJson<{ order_id: string; amount: number; currency: string; key_id?: string }>(
+      '/create-order',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  verifyRazorpayPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    requestJson<{ verified: boolean; order_id: string; payment_id: string }>('/verify-payment', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   createBooking: (payload: {
     kind: 'hotel' | 'package';

@@ -228,6 +228,11 @@ export function HomeScreen() {
                     <img
                       src={place.image}
                       alt={place.name}
+                      onError={(e) => {
+                        if (e.currentTarget.dataset.fallbackApplied) return;
+                        e.currentTarget.dataset.fallbackApplied = '1';
+                        e.currentTarget.src = '/places/victoria-memorial.jpg';
+                      }}
                       className="aspect-[16/10] w-full object-cover"
                     />
                   ) : (

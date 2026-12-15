@@ -4,6 +4,7 @@ import path from 'node:path';
 import { authenticate, createGuestSession, register, revokeToken, userFromToken } from './backend/auth';
 import { registerCommerceAndCultureRoutes } from './backend/commerceAndCulture';
 import { registerPairTravelRoutes } from './backend/pairTravel';
+import { registerRazorpayRoutes } from './backend/razorpayRoutes';
 import { getDashboardSummary, getSafetySnapshot, guides, itineraries, places, products, rewards, safetyReports, users, priceItems } from './backend/store';
 
 const PORT = Number(process.env.PORT || process.env.API_PORT || 3001);
@@ -109,6 +110,8 @@ async function startServer() {
     res.json({ ok: true, service: 'r2k-backend', startedAt, sseClients: sseClients.length });
   });
 
+  registerRazorpayRoutes(app);
+
   // Real-Time Server-Sent Events (SSE) Stream Hub
   app.get('/api/events', (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream');
@@ -129,14 +132,6 @@ async function startServer() {
   // Auth endpoints
   app.post('/api/auth/guest', (req, res) => {
     const session = createGuestSession(req.body?.guestId, req.body?.name);
-    res.json(session);
-  });
-
-  app.post('/api/auth/demo-login', (req, res) => {
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const session = authenticate(email, password);
-    if (!session) return res.status(401).json({ error: 'Invalid demo credentials' });
     res.json(session);
   });
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bookmark, Coins, LogIn, LogOut, RefreshCw, Shield, Trash2, User } from 'lucide-react';
+import { Bookmark, Coins, LogIn, LogOut, RefreshCw, Shield, Trash2, User, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppState } from '@/context/AppStateContext';
 import { api } from '@/services/api';
@@ -9,7 +9,7 @@ export function ProfileScreen() {
   const {
     user,
     rewards,
-    demoSignIn,
+    openAuthModal,
     signOut,
     savedItineraries,
     deleteItinerary,
@@ -94,14 +94,24 @@ export function ProfileScreen() {
               <span>Sign out</span>
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={demoSignIn}
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:opacity-90"
-            >
-              <LogIn className="h-3.5 w-3.5" />
-              <span>Demo Sign In</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openAuthModal('signin')}
+                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-[var(--accent-primary-fg)] hover:opacity-90"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>Sign in</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => openAuthModal('signup')}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-default)] px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-subtle)]"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>Create account</span>
+              </button>
+            </div>
           )}
         </div>
       </section>

@@ -38,7 +38,12 @@ interface AppStateContextValue {
   updatePreferences: (next: Partial<TravelPreferenceProfile>) => void;
   user: UserSession['user'] | null;
   rewards: RewardsSummary | null;
-  demoSignIn: () => Promise<void>;
+  authModalOpen: boolean;
+  authModalMode: 'signin' | 'signup';
+  openAuthModal: (mode?: 'signin' | 'signup') => void;
+  closeAuthModal: () => void;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -88,6 +93,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   });
   const [user, setUser] = useState<UserSession['user'] | null>(null);
   const [rewards, setRewards] = useState<RewardsSummary | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
   const [mustVisitPlaceIds, setMustVisitPlaceIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -313,13 +320,32 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const demoSignIn = async () => {
-    const session = await api.demoLogin('traveler@demo.com', 'demo123');
+  const openAuthModal = (mode: 'signin' | 'signup' = 'signin') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  };
+
+  const closeAuthModal = () => {
+    setAuthModalOpen(false);
+  };
+
+  const applySession = async (session: UserSession) => {
     setStoredToken(session.token);
     setUser(session.user);
+    setAuthModalOpen(false);
     const rew = await api.getRewardsMe().catch(() => null);
     if (rew) setRewards(rew);
     toast.success(`Signed in as ${session.user.name}`);
+  };
+
+  const signIn = async (email: string, password: string) => {
+    const session = await api.login(email, password);
+    await applySession(session);
+  };
+
+  const signUp = async (name: string, email: string, password: string) => {
+    const session = await api.signup(name, email, password);
+    await applySession(session);
   };
 
   const signOut = async () => {
@@ -356,7 +382,12 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         updatePreferences,
         user,
         rewards,
-        demoSignIn,
+        authModalOpen,
+        authModalMode,
+        openAuthModal,
+        closeAuthModal,
+        signIn,
+        signUp,
         signOut,
       }}
     >

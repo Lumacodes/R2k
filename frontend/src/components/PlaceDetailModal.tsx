@@ -53,6 +53,11 @@ export function PlaceDetailModal({ place, distanceKm, onClose, onAddToPlan }: Pl
                   <img
                     src={place.image}
                     alt={place.name}
+                    onError={(e) => {
+                      if (e.currentTarget.dataset.fallbackApplied) return;
+                      e.currentTarget.dataset.fallbackApplied = '1';
+                      e.currentTarget.src = '/places/victoria-memorial.jpg';
+                    }}
                     className="h-44 w-full object-cover sm:h-48"
                   />
                   {typeof distanceKm === 'number' && (
