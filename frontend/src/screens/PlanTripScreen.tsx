@@ -160,7 +160,7 @@ export function PlanTripScreen() {
       durationMinutes,
       budgetAmount: Math.max(100, budgetAmount),
       budgetScope,
-      travellers: travelMode === 'pair' ? Math.max(2, travellers) : Math.max(1, travellers),
+      travellers: travelMode === 'group' ? Math.max(3, travellers) : travelMode === 'pair' ? Math.max(2, travellers) : Math.max(1, travellers),
       transport: transport.length ? transport : ['public_transport'],
       interests: interests.length ? interests : ['heritage', 'food'],
       crowdPreference,
@@ -307,27 +307,38 @@ export function PlanTripScreen() {
           </p>
         </div>
 
-        {/* Solo vs Pair */}
-        <div className="grid grid-cols-2 gap-2 rounded-lg bg-[var(--bg-subtle)] p-1">
-          {(['solo', 'pair'] as TravelMode[]).map((mode) => (
+        {/* Solo vs Pair vs Group */}
+        <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[var(--bg-subtle)] p-1">
+          {(
+            [
+              { id: 'solo', label: 'Solo' },
+              { id: 'pair', label: 'Pair (2)' },
+              { id: 'group', label: 'Group (3+)' },
+            ] as { id: TravelMode; label: string }[]
+          ).map((mode) => (
             <button
-              key={mode}
+              key={mode.id}
               type="button"
               onClick={() => {
-                setTravelMode(mode);
-                if (mode === 'pair') {
-                  if (travellers < 2) setTravellers(2);
+                setTravelMode(mode.id);
+                if (mode.id === 'solo') {
+                  setTravellers(1);
+                } else if (mode.id === 'pair') {
+                  setTravellers(2);
+                  setBudgetScope('per_person');
+                } else {
+                  setTravellers((t) => Math.max(3, t));
                   setBudgetScope('per_person');
                 }
               }}
               className={`flex min-h-10 items-center justify-center gap-1.5 rounded-md py-2 text-xs font-medium transition-colors ${
-                travelMode === mode
+                travelMode === mode.id
                   ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
                   : 'text-[var(--text-muted)]'
               }`}
             >
-              {mode === 'pair' ? <Users className="h-3.5 w-3.5" /> : <Route className="h-3.5 w-3.5" />}
-              <span>{mode === 'solo' ? 'Solo Travel' : 'Pair Travel'}</span>
+              {mode.id === 'solo' ? <Route className="h-3.5 w-3.5" /> : <Users className="h-3.5 w-3.5" />}
+              <span>{mode.label}</span>
             </button>
           ))}
         </div>
@@ -385,7 +396,7 @@ export function PlanTripScreen() {
             <label className="block text-xs font-medium text-[var(--text-secondary)]">Travellers</label>
             <input
               type="number"
-              min={travelMode === 'pair' ? 2 : 1}
+              min={travelMode === 'group' ? 3 : travelMode === 'pair' ? 2 : 1}
               max={10}
               value={travellers}
               onChange={(e) => setTravellers(Math.max(1, Number(e.target.value)))}
@@ -918,7 +929,7 @@ export function PlanTripScreen() {
             )}
 
             {/* Pair Travel Matching & Shared Workspace */}
-            {itinerary.input.travelMode === 'pair' && <PairTravelPanel itinerary={itinerary} />}
+            {(itinerary.input.travelMode === 'pair' || itinerary.input.travelMode === 'group') && <PairTravelPanel itinerary={itinerary} />}
           </div>
         )}
       </div>

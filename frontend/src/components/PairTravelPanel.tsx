@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { CompanionLiveMap } from '@/components/CompanionLiveMap';
 import { useAppState } from '@/context/AppStateContext';
 import { api } from '@/services/api';
 import { GeneratedItinerary, PairTravelRequest, SharedTripWorkspace, TripProposal } from '@/types/domain';
@@ -28,6 +29,20 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
   const [workspace, setWorkspace] = useState<SharedTripWorkspace | null>(null);
   const [proposalType, setProposalType] = useState<TripProposal['type']>('add_stop');
   const [proposalText, setProposalText] = useState('');
+  const [liveTracking, setLiveTracking] = useState(true);
+
+  useEffect(() => {
+    if (!workspace || !liveTracking) return;
+    const timer = setInterval(async () => {
+      try {
+        const updated = await api.updateTripLocation(workspace.id, { simulateCompanions: true });
+        setWorkspace(updated);
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [workspace?.id, liveTracking]);
 
   if (!user) {
     return (
@@ -35,7 +50,7 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Users className="h-4 w-4" />
-            <span>Pair Travel &amp; Shared Workspace</span>
+            <span>Pair &amp; Group Meetup Radar</span>
           </h3>
           <p className="text-xs text-[var(--text-secondary)]">
             Sign in to invite a companion, search compatible travel partners, or open a shared trip workspace.
@@ -111,10 +126,18 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
 
   const handleAcceptMatch = async (matchId: string) => {
     try {
-      const res = await api.acceptMatch(matchId, itinerary.budget.perPersonInr, itinerary.input.interests);
+      const res = await api.acceptMatch(matchId, itinerary.budget.perPersonInr, itinerary.input.interests, {
+        tripId: workspace?.id,
+        originArea: itinerary.input.origin.area || itinerary.input.origin.label,
+        originLatitude: itinerary.input.origin.latitude,
+        originLongitude: itinerary.input.origin.longitude,
+      });
       setWorkspace(res.trip);
+      setLiveTracking(true);
       setMatches((prev) => prev.map((m) => (m.id === matchId ? { ...m, status: 'accepted' } : m)));
-      toast.success('Mutual match confirmed. Shared trip workspace created.');
+      toast.success(
+        workspace ? 'Companion added to your group workspace.' : 'Mutual match confirmed. Live meetup radar active.'
+      );
     } catch (err: any) {
       toast.error(err.message || 'Could not accept match');
     }
@@ -178,6 +201,29 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
     } catch (err: any) {
       toast.error(err.message || 'Could not recalculate budget');
     }
+  };
+
+  const handleShareGps = () => {
+    if (!workspace) return;
+    if (!navigator.geolocation) {
+      toast.error('Geolocation is not supported in this browser.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const updated = await api.updateTripLocation(workspace.id, {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+          setWorkspace(updated);
+          toast.success('Your live GPS location is shared with the group.');
+        } catch (err: any) {
+          toast.error(err.message || 'Could not update GPS location');
+        }
+      },
+      () => toast.error('Location permission denied — using meetup area pin.')
+    );
   };
 
   const handleLeaveWorkspace = async () => {
@@ -288,6 +334,18 @@ export function PairTravelPanel({ itinerary }: PairTravelPanelProps) {
               </button>
             </div>
           )}
+
+          {/* Ola/Uber-style Live Companion Meetup Radar */}
+          <CompanionLiveMap
+            meetupLabel={workspace.originArea || itinerary.input.origin.area || itinerary.input.origin.label}
+            meetupLat={workspace.originLatitude ?? itinerary.input.origin.latitude}
+            meetupLng={workspace.originLongitude ?? itinerary.input.origin.longitude}
+            participants={workspace.participants}
+            currentUserId={user.id}
+            liveTracking={liveTracking}
+            onToggleTracking={() => setLiveTracking((v) => !v)}
+            onShareGps={handleShareGps}
+          />
 
           {/* Structured Proposals (No chat room) */}
           <form onSubmit={handleAddProposal} className="flex flex-wrap gap-2">

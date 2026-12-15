@@ -34,7 +34,7 @@ export type TransportMode =
 export type TravelPace = 'relaxed' | 'balanced' | 'packed';
 export type CrowdPreference = 'less_crowded' | 'balanced' | 'popular_ok';
 export type BudgetScope = 'group' | 'per_person';
-export type TravelMode = 'solo' | 'pair';
+export type TravelMode = 'solo' | 'pair' | 'group';
 export type WeatherCondition = 'clear' | '38C_heat' | 'monsoon_drizzle' | 'heavy_rain' | 'humid';
 export type AmbientNoisePref = 'quiet' | 'moderate' | 'lively';
 export type ShelterType = 'indoor' | 'covered_arcade' | 'tree_shaded' | 'open_air';
@@ -191,6 +191,10 @@ export interface TripParticipant {
   status: 'invited' | 'accepted' | 'declined' | 'removed' | 'left';
   individualBudgetInr: number;
   interests: string[];
+  latitude?: number;
+  longitude?: number;
+  etaMinutes?: number;
+  lastSeenAt?: string;
 }
 
 export interface TripProposal {
@@ -210,6 +214,8 @@ export interface SharedTripWorkspace {
   title: string;
   ownerId: string;
   originArea: string;
+  originLatitude?: number;
+  originLongitude?: number;
   durationMinutes: number;
   budgetModel: 'shared' | 'individual' | 'hybrid';
   sharedBudgetInr: number;

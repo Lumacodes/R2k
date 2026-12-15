@@ -204,10 +204,24 @@ export const api = {
   requestMatch: (matchId: string) =>
     requestJson<{ status: string }>(`/travel-matches/${matchId}/request`, { method: 'POST' }),
 
-  acceptMatch: (matchId: string, budgetInr: number, interests: string[]) =>
+  acceptMatch: (
+    matchId: string,
+    budgetInr: number,
+    interests: string[],
+    extra?: { tripId?: string; originArea?: string; originLatitude?: number; originLongitude?: number }
+  ) =>
     requestJson<{ status: string; trip: SharedTripWorkspace }>(`/travel-matches/${matchId}/accept`, {
       method: 'POST',
-      body: JSON.stringify({ budgetInr, interests }),
+      body: JSON.stringify({ budgetInr, interests, ...extra }),
+    }),
+
+  updateTripLocation: (
+    tripId: string,
+    payload: { latitude?: number; longitude?: number; simulateCompanions?: boolean }
+  ) =>
+    requestJson<SharedTripWorkspace>(`/trips/${tripId}/location`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     }),
 
   declineMatch: (matchId: string) =>

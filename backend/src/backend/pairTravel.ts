@@ -10,6 +10,10 @@ export interface TripParticipant {
   individualBudgetInr: number;
   interests: string[];
   foodPreference?: 'any' | 'vegetarian' | 'street_food';
+  latitude?: number;
+  longitude?: number;
+  etaMinutes?: number;
+  lastSeenAt?: string;
 }
 
 export interface TripProposal {
@@ -83,6 +87,42 @@ const matchInteractions = new Map<string, MatchInteraction>();
 
 // Seeded compatible travel requests (approximate areas only, no private details)
 const travelRequests: PublicTravelRequest[] = [
+  {
+    id: 'req-rajabazar-1',
+    userId: 'user-cu-physics',
+    displayName: 'Arjun (CU Campus)',
+    originArea: 'College Street · 1.1 km from Rajabazar',
+    originLatitude: 22.5762,
+    originLongitude: 88.3627,
+    dateLabel: 'Today · Flexible',
+    durationMinutes: 240,
+    budgetMinInr: 400,
+    budgetMaxInr: 900,
+    interests: ['heritage', 'food', 'hidden_gem'],
+    transport: ['walking', 'tram', 'metro', 'public_transport'],
+    pace: 'balanced',
+    crowdPreference: 'balanced',
+    visibility: 'public_area_only',
+    status: 'open',
+  },
+  {
+    id: 'req-rajabazar-2',
+    userId: 'user-apc-chai',
+    displayName: 'Riya (Heritage & Chai)',
+    originArea: 'Sealdah / APC Road',
+    originLatitude: 22.5675,
+    originLongitude: 88.3712,
+    dateLabel: 'Today · Evening',
+    durationMinutes: 180,
+    budgetMinInr: 350,
+    budgetMaxInr: 800,
+    interests: ['food', 'cultural', 'hidden_gem'],
+    transport: ['walking', 'public_transport', 'auto'],
+    pace: 'relaxed',
+    crowdPreference: 'less_crowded',
+    visibility: 'public_area_only',
+    status: 'open',
+  },
   {
     id: 'req-sodepur-1',
     userId: 'user-explorer',
@@ -243,6 +283,10 @@ export function registerPairTravelRoutes(
           status: 'accepted',
           individualBudgetInr: sharedBudgetInr,
           interests: Array.isArray(req.body?.interests) ? req.body.interests : ['heritage', 'food'],
+          latitude: Number(req.body?.originLatitude || 22.5806),
+          longitude: Number(req.body?.originLongitude || 88.3741),
+          etaMinutes: 0,
+          lastSeenAt: now,
         },
       ],
       stopIds,
@@ -300,6 +344,8 @@ export function registerPairTravelRoutes(
       existing.status = 'accepted';
       existing.individualBudgetInr = individualBudgetInr;
     } else {
+      const offsetLat = trip.originLatitude + 0.0085;
+      const offsetLng = trip.originLongitude - 0.0075;
       trip.participants.push({
         userId: req.user.id,
         displayName: req.user.name,
@@ -307,11 +353,55 @@ export function registerPairTravelRoutes(
         status: 'accepted',
         individualBudgetInr,
         interests: Array.isArray(req.body?.interests) ? req.body.interests : ['food', 'heritage'],
+        latitude: Number(req.body?.latitude || offsetLat),
+        longitude: Number(req.body?.longitude || offsetLng),
+        etaMinutes: 5,
+        lastSeenAt: new Date().toISOString(),
       });
     }
 
     trip.budgetConflict = evaluateBudgetConflict(trip.participants);
     trip.updatedAt = new Date().toISOString();
+    res.json(trip);
+  });
+
+  // Live Ola/Uber-style companion location sharing & ETA updates
+  app.post('/api/trips/:id/location', requireUser, (req, res) => {
+    const trip = trips.find((t) => t.id === req.params.id);
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (!canAccessTrip(trip, req.user.id)) return res.status(403).json({ error: 'Not authorized' });
+
+    const now = new Date().toISOString();
+    const me = trip.participants.find((p) => p.userId === req.user.id);
+    if (me && typeof req.body?.latitude === 'number' && typeof req.body?.longitude === 'number') {
+      const lat = req.body.latitude;
+      const lng = req.body.longitude;
+      me.latitude = lat;
+      me.longitude = lng;
+      const myDist = haversineKm(lat, lng, trip.originLatitude, trip.originLongitude);
+      me.etaMinutes = myDist < 0.08 ? 0 : Math.max(1, Math.round(myDist * 4));
+      me.lastSeenAt = now;
+    }
+
+    if (req.body?.simulateCompanions) {
+      for (const p of trip.participants) {
+        if (p.userId === req.user.id || p.status !== 'accepted') continue;
+        const curLat = p.latitude ?? trip.originLatitude + 0.009;
+        const curLng = p.longitude ?? trip.originLongitude - 0.008;
+        const dLat = trip.originLatitude - curLat;
+        const dLng = trip.originLongitude - curLng;
+        const dist = haversineKm(curLat, curLng, trip.originLatitude, trip.originLongitude);
+        if (dist > 0.05) {
+          p.latitude = curLat + dLat * 0.24;
+          p.longitude = curLng + dLng * 0.24;
+        }
+        const newDist = haversineKm(p.latitude ?? curLat, p.longitude ?? curLng, trip.originLatitude, trip.originLongitude);
+        p.etaMinutes = newDist < 0.06 ? 0 : Math.max(1, Math.round(newDist * 4));
+        p.lastSeenAt = now;
+      }
+    }
+
+    trip.updatedAt = now;
     res.json(trip);
   });
 
@@ -467,7 +557,7 @@ export function registerPairTravelRoutes(
     res.json(interaction);
   });
 
-  // Mutual acceptance creates the shared trip workspace
+  // Mutual acceptance creates or appends to a shared pair/group trip workspace
   app.post('/api/travel-matches/:id/accept', requireUser, (req, res) => {
     const reqItem = travelRequests.find((r) => r.id === req.params.id);
     if (!reqItem) return res.status(404).json({ error: 'Travel request not found' });
@@ -475,6 +565,34 @@ export function registerPairTravelRoutes(
     const now = new Date().toISOString();
     const userBudget = Number(req.body?.budgetInr || 1500);
     const partnerBudget = Math.round((reqItem.budgetMinInr + reqItem.budgetMaxInr) / 2);
+    const existingTrip = req.body?.tripId ? trips.find((t) => t.id === req.body.tripId) : undefined;
+
+    if (existingTrip && canAccessTrip(existingTrip, req.user.id)) {
+      if (!existingTrip.participants.some((p) => p.userId === reqItem.userId)) {
+        const dist = haversineKm(reqItem.originLatitude, reqItem.originLongitude, existingTrip.originLatitude, existingTrip.originLongitude);
+        existingTrip.participants.push({
+          userId: reqItem.userId,
+          displayName: reqItem.displayName,
+          role: 'companion',
+          status: 'accepted',
+          individualBudgetInr: partnerBudget,
+          interests: reqItem.interests,
+          latitude: reqItem.originLatitude,
+          longitude: reqItem.originLongitude,
+          etaMinutes: Math.max(2, Math.round(dist * 4)),
+          lastSeenAt: now,
+        });
+        existingTrip.sharedBudgetInr += partnerBudget;
+        existingTrip.budgetConflict = evaluateBudgetConflict(existingTrip.participants);
+        existingTrip.updatedAt = now;
+      }
+      return res.status(200).json({ status: 'accepted', trip: existingTrip });
+    }
+
+    const meetLat = Number(req.body?.originLatitude || reqItem.originLatitude);
+    const meetLng = Number(req.body?.originLongitude || reqItem.originLongitude);
+    const meetArea = String(req.body?.originArea || reqItem.originArea);
+    const partnerDist = haversineKm(reqItem.originLatitude, reqItem.originLongitude, meetLat, meetLng);
 
     const participants: TripParticipant[] = [
       {
@@ -484,6 +602,10 @@ export function registerPairTravelRoutes(
         status: 'accepted',
         individualBudgetInr: userBudget,
         interests: Array.isArray(req.body?.interests) ? req.body.interests : ['heritage', 'food'],
+        latitude: meetLat,
+        longitude: meetLng,
+        etaMinutes: 0,
+        lastSeenAt: now,
       },
       {
         userId: reqItem.userId,
@@ -492,16 +614,20 @@ export function registerPairTravelRoutes(
         status: 'accepted',
         individualBudgetInr: partnerBudget,
         interests: reqItem.interests,
+        latitude: reqItem.originLatitude,
+        longitude: reqItem.originLongitude,
+        etaMinutes: Math.max(2, Math.round(partnerDist * 4)),
+        lastSeenAt: now,
       },
     ];
 
     const sharedTrip: SharedTrip = {
       id: `trip-pair-${Date.now()}`,
-      title: `${reqItem.originArea} · Pair Journey`,
+      title: `${meetArea} · Shared Journey`,
       ownerId: req.user.id,
-      originArea: reqItem.originArea,
-      originLatitude: reqItem.originLatitude,
-      originLongitude: reqItem.originLongitude,
+      originArea: meetArea,
+      originLatitude: meetLat,
+      originLongitude: meetLng,
       durationMinutes: reqItem.durationMinutes,
       budgetModel: 'hybrid',
       sharedBudgetInr: userBudget + partnerBudget,
