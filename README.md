@@ -1,4 +1,4 @@
-# 🚊 R2k · Rome to Kolkata
+# R2k · Rome to Kolkata
 
 > **Budget-first Kolkata travel planner, place hunter, and live companion** — powered by [shewiser/R2k](https://huggingface.co/shewiser/R2k) and Open-Meteo live weather.
 
