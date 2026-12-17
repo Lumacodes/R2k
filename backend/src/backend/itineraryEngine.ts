@@ -289,25 +289,30 @@ export async function scoreCandidatesWithLocal2B(
   const timeout = setTimeout(() => controller.abort(), useRemote ? 12000 : 35000);
 
   try {
-    const res = useRemote
-      ? await fetch(remoteUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${remoteKey}`,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            model: process.env.LLM_MODEL || (process.env.HF_TOKEN ? 'Qwen/Qwen2.5-7B-Instruct' : 'google/gemini-2.0-flash-001'),
-            response_format: { type: 'json_object' },
-            temperature: 0.15,
-            max_tokens: 450,
-            messages: [
-              { role: 'system', content: R2K_SYSTEM_PROMPT },
-              { role: 'user', content: userPayload },
-            ],
-          }),
-        })
+    const remoteModel =
+      process.env.LLM_MODEL || (process.env.HF_TOKEN ? 'Qwen/Qwen2.5-7B-Instruct' : 'google/gemini-2.0-flash-001');
+    const fetchRemote = (withResponseFormat: boolean) =>
+      fetch(remoteUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${remoteKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: remoteModel,
+          ...(withResponseFormat ? { response_format: { type: 'json_object' } } : {}),
+          temperature: 0.15,
+          max_tokens: 450,
+          messages: [
+            { role: 'system', content: R2K_SYSTEM_PROMPT },
+            { role: 'user', content: userPayload },
+          ],
+        }),
+      });
+
+    let res = useRemote
+      ? await fetchRemote(true)
       : await fetch(ollamaUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -325,10 +330,23 @@ export async function scoreCandidatesWithLocal2B(
           }),
         });
 
-    if (!res.ok) return resultMap;
+    if (useRemote && res.status === 400) {
+      res = await fetchRemote(false);
+    }
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn(`[R2K-LLM] Inference returned ${res.status}: ${errText.slice(0, 200)}`);
+      return resultMap;
+    }
     const data: any = await res.json();
-    const rawContent = useRemote ? data?.choices?.[0]?.message?.content : data?.message?.content;
-    const parsed = JSON.parse(rawContent ?? '{}');
+    const rawContent = String(useRemote ? data?.choices?.[0]?.message?.content ?? '' : data?.message?.content ?? '');
+    const cleaned = rawContent
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim();
+    const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+    const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned || '{}');
 
     if (Array.isArray(parsed.ranked_stops)) {
       for (const item of parsed.ranked_stops) {
