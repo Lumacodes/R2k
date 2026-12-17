@@ -37,6 +37,7 @@ export function CompanionLiveMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const lastFitKeyRef = useRef<string>('');
 
   const activeParticipants = participants.filter((p) => p.status === 'accepted');
 
@@ -86,10 +87,19 @@ export function CompanionLiveMap({
       .bindTooltip(`Meetup: ${meetupLabel}`, { direction: 'top' })
       .addTo(group);
 
-    for (const p of activeParticipants) {
-      const lat = p.latitude ?? meetupLat;
-      const lng = p.longitude ?? meetupLng;
+    activeParticipants.forEach((p, idx) => {
+      const baseLat = p.latitude ?? meetupLat;
+      const baseLng = p.longitude ?? meetupLng;
       const isMe = p.userId === currentUserId;
+      // Offset overlapping markers slightly so paired companions remain individually visible
+      const hasOverlap = activeParticipants.some(
+        (other, oIdx) =>
+          oIdx < idx &&
+          Math.abs((other.latitude ?? meetupLat) - baseLat) < 0.00015 &&
+          Math.abs((other.longitude ?? meetupLng) - baseLng) < 0.00015
+      );
+      const lat = hasOverlap ? baseLat + 0.00025 * idx : baseLat;
+      const lng = hasOverlap ? baseLng + 0.00025 * idx : baseLng;
       const color = isMe ? '#C84B31' : '#1E5631';
       bounds.push([lat, lng]);
 
@@ -122,12 +132,19 @@ export function CompanionLiveMap({
       });
 
       L.marker([lat, lng], { icon: pinIcon }).addTo(group);
-    }
+    });
 
-    if (bounds.length > 1) {
-      map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
-    } else {
-      map.setView([meetupLat, meetupLng], 14);
+    const fitKey = `${meetupLat.toFixed(4)},${meetupLng.toFixed(4)}:${activeParticipants
+      .map((p) => p.userId)
+      .sort()
+      .join(',')}`;
+    if (lastFitKeyRef.current !== fitKey) {
+      lastFitKeyRef.current = fitKey;
+      if (bounds.length > 1) {
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      } else {
+        map.setView([meetupLat, meetupLng], 14);
+      }
     }
   }, [activeParticipants, currentUserId, meetupLabel, meetupLat, meetupLng]);
 

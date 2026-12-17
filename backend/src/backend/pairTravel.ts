@@ -28,6 +28,14 @@ export interface TripProposal {
   createdAt: string;
 }
 
+export interface TripChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface SharedTrip {
   id: string;
   title: string;
@@ -45,6 +53,7 @@ export interface SharedTrip {
   stopIds: string[];
   inviteCode?: string;
   proposals: TripProposal[];
+  messages: TripChatMessage[];
   budgetConflict?: {
     hasConflict: boolean;
     message: string;
@@ -122,10 +131,11 @@ function evaluateBudgetConflict(participants: TripParticipant[]): SharedTrip['bu
 }
 
 function canAccessTrip(trip: SharedTrip, userId: string): boolean {
-  return (
-    trip.ownerId === userId ||
-    trip.participants.some((p) => p.userId === userId && (p.status === 'accepted' || p.status === 'invited'))
-  );
+  const participant = trip.participants.find((p) => p.userId === userId);
+  if (participant) {
+    return participant.status === 'accepted' || participant.status === 'invited';
+  }
+  return trip.ownerId === userId;
 }
 
 export function registerPairTravelRoutes(
@@ -201,6 +211,7 @@ export function registerPairTravelRoutes(
       ],
       stopIds,
       proposals: [],
+      messages: [],
       status: 'active',
       createdAt: now,
       updatedAt: now,
@@ -363,6 +374,32 @@ export function registerPairTravelRoutes(
     res.json(proposal);
   });
 
+  // Companion trip chat messages (scoped to accepted/invited trip participants)
+  app.post('/api/trips/:id/messages', requireUser, (req, res) => {
+    const trip = trips.find((t) => t.id === req.params.id);
+    if (!trip) return res.status(404).json({ error: 'Trip not found' });
+    if (!canAccessTrip(trip, req.user.id)) return res.status(403).json({ error: 'Forbidden' });
+
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 500) : '';
+    if (!text) return res.status(400).json({ error: 'Message text is required' });
+
+    const now = new Date().toISOString();
+    const message: TripChatMessage = {
+      id: `msg-${Date.now()}-${randomUUID().slice(0, 6)}`,
+      senderId: req.user.id,
+      senderName: req.user.name,
+      text,
+      createdAt: now,
+    };
+    if (!Array.isArray(trip.messages)) trip.messages = [];
+    trip.messages.push(message);
+    if (trip.messages.length > 100) {
+      trip.messages = trip.messages.slice(-100);
+    }
+    trip.updatedAt = now;
+    res.status(201).json(message);
+  });
+
   // Publish or withdraw the current user's real travel request so nearby users can find them
   app.post('/api/travel-matches/publish', requireUser, (req, res) => {
     const originArea = String(req.body?.originArea || 'Kolkata');
@@ -412,6 +449,10 @@ export function registerPairTravelRoutes(
     const results = travelRequests
       .filter((r) => r.userId !== req.user.id && r.visibility === 'public_area_only' && r.status === 'open')
       .filter((r) => !blockedPairs.has(`${req.user.id}:${r.userId}`))
+      .filter((r) => {
+        const interaction = matchInteractions.get(`${req.user.id}:${r.id}`);
+        return !interaction || (interaction.status !== 'declined' && interaction.status !== 'blocked');
+      })
       .filter((r) => haversineKm(originLat, originLng, r.originLatitude, r.originLongitude) <= 12)
       .map((r) => {
         const reasons: string[] = [];
@@ -517,6 +558,12 @@ export function registerPairTravelRoutes(
         existingTrip.budgetConflict = evaluateBudgetConflict(existingTrip.participants);
         existingTrip.updatedAt = now;
       }
+      matchInteractions.set(`${req.user.id}:${reqItem.id}`, {
+        requestId: reqItem.id,
+        requesterId: req.user.id,
+        status: 'accepted',
+        tripId: existingTrip.id,
+      });
       return res.status(200).json({ status: 'accepted', trip: existingTrip });
     }
 
@@ -568,6 +615,7 @@ export function registerPairTravelRoutes(
       participants,
       stopIds: [],
       proposals: [],
+      messages: [],
       budgetConflict: evaluateBudgetConflict(participants),
       status: 'active',
       createdAt: now,

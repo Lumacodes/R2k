@@ -5,6 +5,7 @@ import {
   PriceReference,
   RewardsSummary,
   SharedTripWorkspace,
+  TripChatMessage,
   TripProposal,
   UserSession,
 } from '@/types/domain';
@@ -190,6 +191,12 @@ export const api = {
     }),
 
   getTrip: (tripId: string) => requestJson<SharedTripWorkspace>(`/trips/${tripId}`),
+
+  sendTripMessage: (tripId: string, text: string) =>
+    requestJson<TripChatMessage>(`/trips/${tripId}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    }),
 
   publishTravelRequest: (payload: {
     originArea: string;

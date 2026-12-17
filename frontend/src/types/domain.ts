@@ -209,6 +209,14 @@ export interface TripProposal {
   createdAt: string;
 }
 
+export interface TripChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface SharedTripWorkspace {
   id: string;
   title: string;
@@ -223,6 +231,7 @@ export interface SharedTripWorkspace {
   stopIds: string[];
   inviteCode?: string;
   proposals: TripProposal[];
+  messages?: TripChatMessage[];
   budgetConflict?: {
     hasConflict: boolean;
     message: string;
