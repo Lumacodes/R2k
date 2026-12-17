@@ -48,7 +48,11 @@ export function CompanionLiveMap({
       zoomControl: false,
       attributionControl: false,
     });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    const cartoKey = (import.meta as any).env?.VITE_CARTOBASE_API_KEY as string | undefined;
+    const tileUrl = cartoKey
+      ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`
+      : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+    L.tileLayer(tileUrl, {
       maxZoom: 19,
     }).addTo(map);
 

@@ -4,6 +4,8 @@ WORKDIR /app
 COPY frontend/package*.json ./frontend/
 RUN cd frontend && npm ci
 COPY frontend ./frontend
+ARG VITE_CARTOBASE_API_KEY
+ENV VITE_CARTOBASE_API_KEY=$VITE_CARTOBASE_API_KEY
 RUN cd frontend && npm run build
 
 COPY backend/package*.json ./backend/

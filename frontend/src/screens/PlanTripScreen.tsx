@@ -768,8 +768,16 @@ export function PlanTripScreen() {
                 <span className="mr-1 font-medium text-[var(--text-muted)]">Street conditions:</span>
                 {(
                   [
-                    { id: 'clear', label: 'Clear' },
-                    { id: '38C_heat', label: '38°C Heat' },
+                    {
+                      id: 'clear',
+                      label:
+                        itinerary.liveWeather?.temperatureC != null && itinerary.detectedWeather === 'clear'
+                          ? `Clear (${Math.round(itinerary.liveWeather.temperatureC)}°C)`
+                          : 'Clear',
+                    },
+                    ...((itinerary.liveWeather?.temperatureC ?? 0) >= 32 || itinerary.detectedWeather === '38C_heat'
+                      ? [{ id: '38C_heat' as WeatherCondition, label: 'Heatwave' }]
+                      : []),
                     { id: 'monsoon_drizzle', label: 'Drizzle' },
                     { id: 'heavy_rain', label: 'Heavy Rain' },
                   ] as { id: WeatherCondition; label: string }[]
