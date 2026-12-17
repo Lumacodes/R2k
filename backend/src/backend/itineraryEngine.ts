@@ -198,7 +198,8 @@ function estimateWeatherAwareLegCostInr(
 }
 
 function describeWeatherPricingImpact(
-  weather: 'clear' | '38C_heat' | 'monsoon_drizzle' | 'heavy_rain' | 'humid'
+  weather: 'clear' | '38C_heat' | 'monsoon_drizzle' | 'heavy_rain' | 'humid',
+  temperatureC?: number | null
 ): string {
   switch (weather) {
     case 'heavy_rain':
@@ -208,6 +209,9 @@ function describeWeatherPricingImpact(
     case '38C_heat':
       return 'Heatwave AC/sunlight buffer (+15% taxi, +₹5 toto, +₹15 hydration/stop)';
     case 'humid':
+      if (temperatureC != null && temperatureC < 28) {
+        return 'Cool & humid — standard Kolkata transit & local fares applied';
+      }
       return 'High humidity (+₹15 hydration buffer on outdoor stops); standard transit fares';
     default:
       return 'Clear weather — standard Kolkata transit & local fares applied';
@@ -1051,7 +1055,7 @@ export async function runHybridItineraryEngine(req: GenerateItineraryRequest) {
   const warnings: string[] = [];
   const liveWeather = await fetchLiveWeatherDetails(req.origin.latitude, req.origin.longitude);
   const resolvedWeather = req.weather_condition || liveWeather.condition;
-  const pricingImpact = describeWeatherPricingImpact(resolvedWeather);
+  const pricingImpact = describeWeatherPricingImpact(resolvedWeather, liveWeather.temperatureC);
   const totalGroupBudget =
     req.budget.scope === 'per_person' ? req.budget.amount * req.travellers : req.budget.amount;
 
@@ -1199,13 +1203,28 @@ export async function runHybridItineraryEngine(req: GenerateItineraryRequest) {
       (a, b) => haversineKm(curLat, curLng, a.latitude, a.longitude) - haversineKm(curLat, curLng, b.latitude, b.longitude)
     );
     const next = remaining.shift()!;
-    const legKm = haversineKm(curLat, curLng, next.latitude, next.longitude);
+    const legKm = Math.max(0.4, Number(haversineKm(curLat, curLng, next.latitude, next.longitude).toFixed(1)));
+    const estMode =
+      legKm <= 1.0 && req.transport.includes('walking')
+        ? 'walking'
+        : req.transport.includes('toto') && legKm <= 4.5
+        ? 'toto'
+        : req.transport.filter((m) => next.transportAccess.includes(m))[0] || req.transport[0] || 'public_transport';
+    const estUnitLegCost = estimateWeatherAwareLegCostInr(estMode, legKm, resolvedWeather);
+    const estLegCost = estMode === 'taxi' || estMode === 'auto' ? estUnitLegCost : estUnitLegCost * req.travellers;
     const estLegMin = Math.max(8, Math.round(legKm * 4.5));
-    const estStopCost = (next.entryFeeInr + next.estimatedSpendInr) * req.travellers;
+    const applyHydration =
+      resolvedWeather === '38C_heat' ||
+      (resolvedWeather === 'humid' && (liveWeather.temperatureC == null || liveWeather.temperatureC >= 28));
+    const estHydration =
+      applyHydration && (next.shelterType === 'open_air' || next.shelterType === 'tree_shaded')
+        ? 15 * req.travellers
+        : 0;
+    const estStopCost = next.entryFeeInr * req.travellers + Math.max(0, next.estimatedSpendInr - next.entryFeeInr) * req.travellers + estLegCost + estHydration;
 
-    if (ordered.length >= minStops) {
+    if (ordered.length >= 2) {
       if (accumMinutes + estLegMin + next.estimatedDurationMin > timeCap) continue;
-      if (accumGroupSpend + estStopCost > totalGroupBudget * 1.15 && !mustSet.has(next.id)) continue;
+      if (accumGroupSpend + estStopCost > totalGroupBudget && !mustSet.has(next.id)) continue;
     }
 
     ordered.push(next);
@@ -1250,13 +1269,20 @@ export async function runHybridItineraryEngine(req: GenerateItineraryRequest) {
     }
 
     const entryCostForGroup = place.entryFeeInr * req.travellers;
+    const applyHydration =
+      resolvedWeather === '38C_heat' ||
+      (resolvedWeather === 'humid' && (liveWeather.temperatureC == null || liveWeather.temperatureC >= 28));
     const hydrationBuffer =
-      (resolvedWeather === '38C_heat' || resolvedWeather === 'humid') &&
-      (place.shelterType === 'open_air' || place.shelterType === 'tree_shaded')
+      applyHydration && (place.shelterType === 'open_air' || place.shelterType === 'tree_shaded')
         ? 15 * req.travellers
         : 0;
     const foodCostForGroup =
       Math.max(0, place.estimatedSpendInr - place.entryFeeInr) * req.travellers + hydrationBuffer;
+    const stopTotalCost = legCostForGroup + entryCostForGroup + foodCostForGroup;
+
+    if (stops.length >= 2 && transportTotal + entryTotal + foodTotal + stopTotalCost > totalGroupBudget && !mustSet.has(place.id)) {
+      continue;
+    }
 
     elapsedMin += legMin;
     const arrivalTime = formatClock(elapsedMin);

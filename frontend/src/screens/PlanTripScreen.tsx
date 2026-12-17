@@ -79,7 +79,7 @@ export function PlanTripScreen() {
   const [durationMinutes, setDurationMinutes] = useState<number>(360);
   const [budgetAmount, setBudgetAmount] = useState<number>(preferences.preferredBudgetInr || 1500);
   const [budgetScope, setBudgetScope] = useState<BudgetScope>('group');
-  const [travellers, setTravellers] = useState<number>(2);
+  const [travellers, setTravellers] = useState<number>(1);
   const [interests, setInterests] = useState<string[]>(['hidden_gem', 'food', 'heritage']);
   const [transport, setTransport] = useState<TransportMode[]>(['public_transport', 'metro', 'toto', 'walking']);
   const [crowdPreference, setCrowdPreference] = useState<CrowdPreference>('less_crowded');
