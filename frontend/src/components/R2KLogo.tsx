@@ -38,7 +38,7 @@ export function R2KLogo({ showFullName = true, size = 'md' }: R2KLogoProps) {
           <span className="h-5 w-px bg-[var(--border-default)]" aria-hidden="true" />
           <span className="flex flex-col leading-none">
             <span className="text-[12.5px] font-bold tracking-[0.06em] text-[var(--text-primary)] sm:text-[13px]">
-              ROME TO <span className="text-[var(--accent-primary)]">KOLKATA</span>
+              ROME 2 <span className="text-[var(--accent-primary)]">KOLKATA</span>
             </span>
             <span className="mt-1 text-[8.5px] font-medium tracking-[0.16em] text-[var(--text-muted)]">
               EXPLORE · EXPERIENCE · DISCOVER

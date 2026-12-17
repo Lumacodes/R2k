@@ -152,7 +152,7 @@ export function BookingsScreen() {
         key,
         amount: order.amount,
         currency: order.currency,
-        name: 'R2K · Rome to Kolkata',
+        name: 'R2K · Rome 2 Kolkata',
         description: pendingBooking.itemTitle,
         order_id: order.order_id,
         prefill: user ? { name: user.name, email: user.email } : undefined,
