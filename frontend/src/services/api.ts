@@ -35,10 +35,28 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(`/api${path}`, {
-    ...init,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers,
+    });
+  } catch (networkErr) {
+    // Retry once in case of a transient proxy hiccup or Render free-tier cold start
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      res = await fetch(`/api${path}`, {
+        ...init,
+        headers,
+      });
+    } catch {
+      throw new Error(
+        networkErr instanceof Error && networkErr.message !== 'Failed to fetch'
+          ? networkErr.message
+          : 'Unable to reach the server. If it is waking up, please wait a few seconds and try again.'
+      );
+    }
+  }
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
